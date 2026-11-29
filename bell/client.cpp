@@ -50,6 +50,85 @@ static felis::bell::error_code request_failure_code(felis::net::llm::FailureKind
   return felis::bell::error_code::ERR_REQUEST_TRANSPORT;
 }
 
+
+static std::optional<felis::bell::shadowed_message> make_reasoning_messages(const felis::net::llm::Result *v) {
+  // Reasoning texts are in either ``v->response_items`` or ``v->reasoning``
+
+  felis::check(v != nullptr, "``make_reasoning_messages`` should not receive a ``nullptr``.");
+
+  boost::json::array reasoning_items;
+
+  // A guard, in case the providers or proxies produce malformed reasoning items.
+  // ``std::set`` can then block them.
+  // But for a well-behaving servers like OpenAI official, this shouldn't happen.
+  std::unordered_set<std::string> seen_reasoning_ids; // The order doesn't matter.
+
+  for (const boost::json::object &item: v->response_items) {
+    const boost::json::value *type = item.if_contains("type");
+    if (type == nullptr || !type->is_string() || type->as_string() != "reasoning") {
+      continue;
+    }
+
+    // Normalise to exactly the wire shape the Responses API accepts back:
+    // {type, id, summary, content, encrypted_content, status}. Dropping any
+    // other field the provider echoed avoids replaying unknown properties.
+    boost::json::object normalized;
+    normalized["type"] = "reasoning";
+
+    if (const boost::json::value *id = item.if_contains("id"); id != nullptr) {
+      if (id->is_string() && !seen_reasoning_ids.insert(std::string(id->as_string())).second) {
+        felis::log::error(
+          "``id`` is not valid or duplicated: {}, compatible layer may be removed.",
+          boost::json::serialize(item));
+        continue;
+      }
+      normalized["id"] = *id;
+    }
+    if (const boost::json::value *summary = item.if_contains("summary"); summary != nullptr) {
+      normalized["summary"] = *summary;
+    }
+    if (const boost::json::value *content = item.if_contains("content"); content != nullptr) {
+      normalized["content"] = *content;
+    }
+    if (const boost::json::value *encrypted = item.if_contains("encrypted_content"); encrypted != nullptr) {
+      normalized["encrypted_content"] = *encrypted;
+    }
+    if (const boost::json::value *status = item.if_contains("status"); status != nullptr) {
+      normalized["status"] = *status;
+    }
+
+    reasoning_items.emplace_back(std::move(normalized));
+  }
+
+  // A chat-completions reasoning model streams its thinking through
+  // `on_reasoning` instead of returning a `reasoning` item; see the function
+  // comment.
+  // Notice:
+  // If you use "Responses API", then its reasoning texts won't go via ``v->reasoning``
+  // ``gpt-6-luna`` will have ``encrypted_content``,
+  // ``deepseek-flash`` will have ``content``, but no ``encrypted_content``.
+  if (reasoning_items.empty() && !v->reasoning.empty()) {
+    boost::json::object content;
+    content["type"] = "reasoning_text";
+    content["text"] = v->reasoning;
+
+    boost::json::object synthetic;
+    synthetic["type"] = "reasoning";
+    synthetic["content"] = boost::json::array{std::move(content)};
+    reasoning_items.emplace_back(std::move(synthetic));
+  }
+
+  if (!reasoning_items.empty()) {
+    boost::json::object envelope;
+    envelope["reasoning_items"] = std::move(reasoning_items);
+    felis::bell::shadowed_message reasoning_row(std::string(), felis::bell::message_kind::assistant_reasoning_payload);
+    reasoning_row.reasoning_payload_ = boost::json::serialize(envelope);
+    return reasoning_row;
+  }
+
+  return std::nullopt;
+}
+
 // Wait for `interval`, but wake immediately when `stop` is requested. Returns
 // true when the wait ran its course, false when a cancellation cut it short.
 static bool sleep_interruptibly(std::stop_token stop, std::chrono::milliseconds interval) {
@@ -357,69 +436,12 @@ felis::bell::prompt_result felis::bell::client::prompt_once(
           static_cast<std::uint32_t>(v->usage.output_tokens));
     }
 
-    // std::cout << std::format("Remote: {}\n", v.text);
-
     // Persist the reasoning item(s) this response produced; see the function
     // comment for why they come first and how each shape is normalised.
-    if (v != nullptr) {
-      boost::json::array reasoning_items;
-      std::set<std::string> seen_reasoning_ids;
-
-      for (const boost::json::object &item: v->response_items) {
-        const boost::json::value *type = item.if_contains("type");
-        if (type == nullptr || !type->is_string() || type->as_string() != "reasoning") {
-          continue;
-        }
-
-        // Normalise to exactly the wire shape the Responses API accepts back:
-        // {type, id, summary, content, encrypted_content, status}. Dropping any
-        // other field the provider echoed avoids replaying unknown properties.
-        boost::json::object normalized;
-        normalized["type"] = "reasoning";
-
-        if (const boost::json::value *id = item.if_contains("id"); id != nullptr) {
-          if (id->is_string() && !seen_reasoning_ids.insert(std::string(id->as_string())).second) {
-            continue;
-          }
-          normalized["id"] = *id;
-        }
-        if (const boost::json::value *summary = item.if_contains("summary"); summary != nullptr) {
-          normalized["summary"] = *summary;
-        }
-        if (const boost::json::value *content = item.if_contains("content"); content != nullptr) {
-          normalized["content"] = *content;
-        }
-        if (const boost::json::value *encrypted = item.if_contains("encrypted_content"); encrypted != nullptr) {
-          normalized["encrypted_content"] = *encrypted;
-        }
-        if (const boost::json::value *status = item.if_contains("status"); status != nullptr) {
-          normalized["status"] = *status;
-        }
-
-        reasoning_items.emplace_back(std::move(normalized));
-      }
-
-      // A chat-completions reasoning model (DeepSeek) streams its thinking through
-      // `on_reasoning` instead of returning a `reasoning` item; see the function
-      // comment.
-      if (reasoning_items.empty() && !v->reasoning.empty()) {
-        boost::json::object content;
-        content["type"] = "reasoning_text";
-        content["text"] = v->reasoning;
-
-        boost::json::object synthetic;
-        synthetic["type"] = "reasoning";
-        synthetic["content"] = boost::json::array{std::move(content)};
-        reasoning_items.emplace_back(std::move(synthetic));
-      }
-
-      if (!reasoning_items.empty()) {
-        boost::json::object envelope;
-        envelope["reasoning_items"] = std::move(reasoning_items);
-        shadowed_message reasoning_row(std::string(), message_kind::assistant_reasoning_payload);
-        reasoning_row.reasoning_payload_ = boost::json::serialize(envelope);
-        append_message(session_id, reasoning_row);
-      }
+    // Make reasoning messages, if the response produces reasoning texts.
+    auto reasoning_row = make_reasoning_messages(v);
+    if (reasoning_row.has_value()) {
+      append_message(session_id, reasoning_row.value());
     }
 
     // The proxy rejects empty assistant text items, so only persist a reply
@@ -448,7 +470,7 @@ felis::bell::prompt_result felis::bell::client::prompt_once(
             call, sess.shared_directories(), assistant_snapshot.proxy_, caps,
             assistant_snapshot.search_endpoint_.empty() ? std::nullopt
                                                         : std::optional(assistant_snapshot.search_endpoint_),
-            stop);
+            stop, db_.get(), session_id);
 
         append_message(session_id, shadowed_message(tool_output, message_kind::tool_result, {call.id, call.name}));
 
@@ -474,8 +496,10 @@ felis::bell::prompt_result felis::bell::client::prompt_once(
     if (!steered_prompts.empty()) {
       for (const std::string &prompt: steered_prompts) {
         const size_type steer_id = append_message(session_id, shadowed_message(prompt, message_kind::user_prompt));
-        if (events.on_steered)
+        if (events.on_steered) {
+          // Tell the UI that the steering messages have been taken.
           events.on_steered(steer_id);
+        }
       }
 
       // Answer the queued prompts in this same turn instead of parking them

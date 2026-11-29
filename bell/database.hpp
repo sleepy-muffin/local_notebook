@@ -69,6 +69,11 @@ public:
     std::size_t token_budget
   ) const;
 
+  // The newest inline summary of one session, or `std::nullopt` when it has
+  // never been compacted. Backs the session-reading tool, which shows another
+  // session's compacted history without touching its live tail.
+  [[nodiscard]] std::optional<std::string> latest_summary(size_type session_id) const;
+
   // The newest plain conversation rows (user prompts and assistant text) across
   // every standard session, walked newest first and charged against
   // `token_budget`, then returned oldest first. Tool traffic, stored reasoning

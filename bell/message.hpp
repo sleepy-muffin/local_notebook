@@ -26,6 +26,7 @@ enum class tool_capability : std::uint32_t {
     repo_read   = 1 << 1,
     repo_write  = 1 << 2,
     terminal   = 1 << 3,
+    session_history = 1 << 4,
 };
 
 class tool_capabilities
@@ -43,6 +44,7 @@ public:
   bool repo_read() const { return has_capability(tool_capability::repo_read); }
   bool repo_write() const { return has_capability(tool_capability::repo_write); }
   bool terminal() const { return has_capability(tool_capability::terminal); }
+  bool session_history() const { return has_capability(tool_capability::session_history); }
 
 private:
   // constexpr tool_capabilities operator|(

@@ -208,6 +208,8 @@ constexpr Entry kTranslations[] = {
     {"Allow listing, searching and reading files in the shared directories.", "允許在共享目錄中列出、搜尋和讀取檔案。", "允许在共享目录中列出、搜索和读取文件。", "共有ディレクトリ内のファイルの一覧表示、検索、読み取りを許可します。", "Auflisten, Durchsuchen und Lesen von Dateien in den gemeinsamen Verzeichnissen erlauben."},
     {"Write files", "寫入檔案", "写入文件", "ファイルに書き込む", "Dateien schreiben"},
     {"Allow creating, overwriting, editing and deleting files in the shared directories.", "允許在共享目錄中建立、覆蓋、編輯和刪除檔案。", "允许在共享目录中创建、覆盖、编辑和删除文件。", "共有ディレクトリ内のファイルの作成、上書き、編集、削除を許可します。", "Erstellen, Überschreiben, Bearbeiten und Löschen von Dateien in den gemeinsamen Verzeichnissen erlauben."},
+    {"Read session history", "讀取會話歷史", "读取会话历史", "セッション履歴を読み取る", "Sitzungsverlauf lesen"},
+    {"Allow reading summaries and recent messages from the assistant's other sessions. Never includes the current session.", "允許讀取助手其他會話的摘要和最近訊息。絕不包含目前會話。", "允许读取助手其他会话的摘要和最近消息。绝不包含当前会话。", "アシスタントの他のセッションの要約と最近のメッセージの読み取りを許可します。現在のセッションは含まれません。", "Erlauben, Zusammenfassungen und aktuelle Nachrichten aus den anderen Sitzungen des Assistenten zu lesen. Die aktuelle Sitzung ist nie enthalten."},
     {"Search online", "線上搜尋", "在线搜索", "オンライン検索", "Online suchen"},
     {"Allow web searches and fetching web pages.", "允許搜尋網路並獲取網頁。", "允许搜索网络并获取网页。", "ウェブ検索とページの取得を許可します。", "Websuchen und das Abrufen von Webseiten erlauben."},
     {"Search endpoint", "搜尋端點", "搜索端点", "検索エンドポイント", "Such-Endpunkt"},

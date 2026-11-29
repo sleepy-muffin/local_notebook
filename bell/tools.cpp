@@ -1,6 +1,7 @@
 #include <felis/file/process.hpp>
 
 #include "tools.hpp"
+#include "session_tools.hpp"
 
 namespace {
 
@@ -302,6 +303,73 @@ boost::json::array felis::bell::tool_definitions(const tool_capabilities& capabi
     run_function["parameters"] = std::move(parameters);
   }
 
+  // Session-history tools: they read the assistant's own database rather than
+  // the filesystem or the network, so they need no shared directory. Gated by
+  // their own capability so they can be enabled without any other tool.
+  // They never expose the current session.
+  boost::json::object list_sessions_function;
+  list_sessions_function["name"] = std::string(session_tools::list_sessions_name);
+  list_sessions_function["description"] =
+      "List the assistant's other sessions (never the current one), pinned first "
+      "and then most recently active, with their ids and titles. Use it to find "
+      "an id for read_session_summary or read_session_messages.";
+  {
+    boost::json::object parameters;
+    parameters["type"] = "object";
+    parameters["properties"] = boost::json::object{};
+    parameters["required"] = boost::json::array{};
+    parameters["additionalProperties"] = false;
+
+    list_sessions_function["parameters"] = std::move(parameters);
+  }
+
+  boost::json::object read_summary_function;
+  read_summary_function["name"] = std::string(session_tools::read_summary_name);
+  read_summary_function["description"] =
+      "Read the newest inline summary of another session, identified by an id "
+      "from list_sessions. The summary captures history that has been compacted, "
+      "so it is the quickest way to learn what another session is about.";
+  {
+    boost::json::object properties;
+    properties["session_id"] = property(
+        "integer", "Id of the session to read, as returned by list_sessions."
+    );
+
+    boost::json::object parameters;
+    parameters["type"] = "object";
+    parameters["properties"] = std::move(properties);
+    parameters["required"] = boost::json::array{"session_id"};
+    parameters["additionalProperties"] = false;
+
+    read_summary_function["parameters"] = std::move(parameters);
+  }
+
+  boost::json::object read_messages_function;
+  read_messages_function["name"] = std::string(session_tools::read_messages_name);
+  read_messages_function["description"] =
+      "Read the most recent stored messages of another session, oldest first. "
+      "Tool calls and their results are labelled, and long messages are "
+      "truncated. Use read_session_summary first when you only need the gist of "
+      "a long session.";
+  {
+    boost::json::object properties;
+    properties["session_id"] = property(
+        "integer", "Id of the session to read, as returned by list_sessions."
+    );
+    properties["count"] = property(
+        "integer",
+        "How many recent messages to return. Defaults to 10, clamped to 1..50."
+    );
+
+    boost::json::object parameters;
+    parameters["type"] = "object";
+    parameters["properties"] = std::move(properties);
+    parameters["required"] = boost::json::array{"session_id"};
+    parameters["additionalProperties"] = false;
+
+    read_messages_function["parameters"] = std::move(parameters);
+  }
+
   boost::json::array tools;
 
   if (capabilities.repo_read()) {
@@ -325,6 +393,12 @@ boost::json::array felis::bell::tool_definitions(const tool_capabilities& capabi
 
   if (capabilities.terminal()) {
     tools.emplace_back(chat_tool(std::move(run_function)));
+  }
+
+  if (capabilities.session_history()) {
+    tools.emplace_back(chat_tool(std::move(list_sessions_function)));
+    tools.emplace_back(chat_tool(std::move(read_summary_function)));
+    tools.emplace_back(chat_tool(std::move(read_messages_function)));
   }
 
   return tools;

@@ -9,6 +9,7 @@ add_library(${PROJECT_NAME} STATIC
     local_tools.cpp
     client.cpp
     request.cpp
+    session_tools.cpp
     store.cpp
     tools.cpp
     web_tools.cpp

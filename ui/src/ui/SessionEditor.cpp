@@ -38,6 +38,7 @@ constexpr std::uint32_t kOnline = 1u << 0;
 constexpr std::uint32_t kRead = 1u << 1;
 constexpr std::uint32_t kWrite = 1u << 2;
 constexpr std::uint32_t kBash = 1u << 3;
+constexpr std::uint32_t kSession = 1u << 4;
 
 // Starting points for the session budgets (design-1.md §8), one row per load
 // tier. Selecting a preset only fills the fields below; it never saves, so the
@@ -319,10 +320,16 @@ QWidget* SessionEditor::build_tools_tab() {
     read_tools_ = new QCheckBox(trs("Read files"), content);
     write_tools_ = new QCheckBox(trs("Write files"), content);
     bash_tools_ = new QCheckBox(trs("Run commands"), content);
+    session_tools_ = new QCheckBox(trs("Read session history"), content);
+    session_tools_->setToolTip(trs(
+        "Allow reading summaries and recent messages from the assistant's other "
+        "sessions. Never includes the current session."
+    ));
     form->addRow(QString(), online_tools_);
     form->addRow(QString(), read_tools_);
     form->addRow(QString(), write_tools_);
     form->addRow(QString(), bash_tools_);
+    form->addRow(QString(), session_tools_);
     layout->addLayout(form);
   }
 
@@ -371,6 +378,7 @@ void SessionEditor::load_session() {
   read_tools_->setChecked((caps & kRead) != 0);
   write_tools_->setChecked((caps & kWrite) != 0);
   bash_tools_->setChecked((caps & kBash) != 0);
+  session_tools_->setChecked((caps & kSession) != 0);
 
   threshold_->setValue(static_cast<int>(session.auto_compact_threshold().get()));
   preserve_->setValue(static_cast<int>(session.auto_compact_preserve().get()));
@@ -412,6 +420,7 @@ void SessionEditor::save_session() {
   if (read_tools_->isChecked()) caps |= kRead;
   if (write_tools_->isChecked()) caps |= kWrite;
   if (bash_tools_->isChecked()) caps |= kBash;
+  if (session_tools_->isChecked()) caps |= kSession;
 
   felis::bell::session updated(
       size_type(session_id_), title, instructions_->toPlainText().toStdString(),

@@ -66,6 +66,7 @@ private:
   QCheckBox* read_tools_ = nullptr;
   QCheckBox* write_tools_ = nullptr;
   QCheckBox* bash_tools_ = nullptr;
+  QCheckBox* session_tools_ = nullptr;
 
   QComboBox* reasoning_ = nullptr;
   QComboBox* summary_reasoning_ = nullptr;

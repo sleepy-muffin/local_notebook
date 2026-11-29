@@ -569,6 +569,25 @@ std::vector<felis::bell::session_summary> felis::bell::database::session_summari
   return summaries;
 }
 
+std::optional<std::string> felis::bell::database::latest_summary(
+  size_type session_id
+) const {
+  // `MAX(id)` is the newest summary of this session, which is also the only one
+  // still live: compaction folds the previous summary into the new one, so the
+  // older rows carry a non-zero `compacted_at`. Selecting by id survives an
+  // orphaned compaction the way `session_summaries` does.
+  auto stmt = connection_.prepare(
+    "SELECT content FROM message WHERE session_id = ? AND kind = ? "
+    "ORDER BY id DESC LIMIT 1"
+  );
+  stmt.bind(session_id.get(), static_cast<int>(message_kind::inline_compact));
+
+  if (stmt.step()) {
+    return stmt.column_text(0);
+  }
+  return std::nullopt;
+}
+
 std::vector<felis::bell::shadowed_message> felis::bell::database::messages_across_sessions(
   std::size_t token_budget
 ) const {

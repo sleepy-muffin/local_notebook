@@ -44,6 +44,22 @@ target_link_libraries(
 
 add_test(NAME tool-web COMMAND tool-web-check)
 
+# Session-reading tools: list_sessions, read_session_summary and
+# read_session_messages read another session's rows, omit the current session and
+# return a `Tool error: …` result for bad ids. Needs a writable directory only.
+add_executable(
+    tool-sessions-check
+    tool_sessions_check.cpp
+)
+
+target_link_libraries(
+    tool-sessions-check
+    PRIVATE
+    felis_bell
+)
+
+add_test(NAME tool-sessions COMMAND tool-sessions-check)
+
 # Live probe against a running OpenAI-compatible endpoint. Deliberately not an
 # `add_test`: the offline suite must not depend on a server being up.
 add_executable(

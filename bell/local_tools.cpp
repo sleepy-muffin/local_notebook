@@ -19,6 +19,7 @@
 
 #include "tools.hpp"
 #include "message.hpp"
+#include "session_tools.hpp"
 #include "web_tools.hpp"
 
 
@@ -481,7 +482,9 @@ std::string felis::bell::execute_local_tool(
     const felis::net::llm::ToolCall& call, const std::vector<std::string>& shared_directories,
     const std::optional<std::string>& proxy, const felis::bell::tool_capabilities& permissions,
     const std::optional<std::string> search_endpoint,
-    std::stop_token stop
+    std::stop_token stop,
+    const database* sessions,
+    size_type current_session
 ) {
   try {
     boost::system::error_code parse_error;
@@ -506,6 +509,7 @@ std::string felis::bell::execute_local_tool(
     const bool is_online_tool =
         call.name == "fetch_url" || call.name == "web_search";
     const bool is_terminal_tool = call.name == "run_command";
+    const bool is_session_tool = felis::bell::session_tools::handles(call.name);
 
     if (is_read_tool && !permissions.repo_read()) {
       return "Tool error: file reading is disabled for this session";
@@ -521,6 +525,23 @@ std::string felis::bell::execute_local_tool(
 
     if (is_terminal_tool && !permissions.terminal()) {
       return "Tool error: running commands is disabled for this session";
+    }
+
+    if (is_session_tool && !permissions.session_history()) {
+      return "Tool error: reading session history is disabled for this session";
+    }
+
+    // Session-reading tools need the database, not a shared directory. They are
+    // dispatched here, before the filesystem gates, so they work in a session
+    // with no configured directories. `current_session` is handed along so a
+    // turn can never read its own transcript back.
+    if (is_session_tool) {
+      if (sessions == nullptr) {
+        return "Tool error: session history is not available";
+      }
+      return felis::bell::session_tools::execute(
+          call, args, *sessions, current_session
+      );
     }
 
     // Filesystem tools need at least one shared directory; network and command
